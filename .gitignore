@@ -1,0 +1,97 @@
+# ============================================
+# C++ 项目 - .gitignore
+# ============================================
+
+# 编译输出
+*.o
+*.obj
+*.exe
+*.out
+*.app
+*.i*86
+*.x86_64
+*.hex
+*.dSYM/
+*.su
+*.idb
+*.pdb
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+CTestTestfile.cmake
+_deps/
+build/
+out/
+cmake-build-*/
+
+# 编译器生成
+*.slo
+*.lo
+*.a
+*.la
+*.lai
+*.so
+*.so.*
+*.dylib
+*.dll
+*.lib
+*.exp
+
+# IDE 配置文件
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.bak
+
+# 可执行文件
+backend/calculator
+backend/src/calculator
+backend/build/
+
+# 日志文件
+*.log
+
+# 临时文件
+*.tmp
+*.temp
+.cache/
+
+# Docker 相关
+.dockerignore
+*.dockerignore
+
+# 操作系统
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# 测试输出
+test_output/
+*.test
+
+# 依赖管理
+.conan/
+vcpkg_installed/
+
+# 性能分析
+*.gprof
+*.gcov
+*.gcda
+*.gcno
+
+# 调试文件
+core
+core.*
+vgcore.*
+
+# ============================================
+# 项目特定
+# ============================================
+backend/tests/output/

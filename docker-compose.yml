@@ -1,0 +1,42 @@
+services:
+  calculator:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: calculator:latest
+    container_name: calculator-app
+    stdin_open: true        # 启用交互式输入 (docker run -i)
+    tty: true               # 分配伪终端 (docker run -t)
+    volumes:
+      - ./backend/tests:/app/tests:ro   # 只读挂载测试文件
+    networks:
+      - calculator-network
+    restart: unless-stopped
+    # 默认运行交互式模式
+    # 可通过以下命令覆盖：
+    # docker-compose run calculator /app/calculator -e "3+5*2"
+    # docker-compose run calculator /app/calculator /app/tests/test_cases.txt
+
+networks:
+  calculator-network:
+    driver: bridge
+
+# ============================================
+# 使用说明
+# ============================================
+# 1. 构建并启动（交互式模式）：
+#    docker-compose up --build -d
+#    docker attach calculator-app
+#
+# 2. 计算单个表达式：
+#    docker-compose run --rm calculator /app/calculator -e "3 + 5 * 2"
+#
+# 3. 批处理模式：
+#    docker-compose run --rm calculator /app/calculator /app/tests/test_cases.txt
+#
+# 4. 查看帮助：
+#    docker-compose run --rm calculator /app/calculator -h
+#
+# 5. 停止并清理：
+#    docker-compose down
+# ============================================
