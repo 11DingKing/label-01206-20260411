@@ -115,11 +115,30 @@ Token Tokenizer::number() {
     return Token(TokenType::NUMBER, numStr, value);
 }
 
+bool isFunctionName(const std::string& name) {
+    static const std::vector<std::string> functions = {
+        "sqrt", "abs", "sin", "cos", "log", "floor", "ceil"
+    };
+    for (const auto& f : functions) {
+        if (name == f) return true;
+    }
+    return false;
+}
+
 Token Tokenizer::identifier() {
     std::string id;
     
     while (!isAtEnd() && (std::isalnum(peek()) || peek() == '_')) {
         id += advance();
+    }
+    
+    size_t savedPos = pos_;
+    skipWhitespace();
+    bool followedByParen = !isAtEnd() && peek() == '(';
+    pos_ = savedPos;
+    
+    if (isFunctionName(id) && followedByParen) {
+        return Token(TokenType::FUNCTION, id);
     }
     
     return Token(TokenType::VARIABLE, id);
@@ -207,7 +226,7 @@ std::vector<Token> ExpressionParser::toPostfix() {
     std::vector<Token> output;
     std::stack<Token> operatorStack;
     
-    bool expectOperand = true;  // 用于检测一元运算符
+    bool expectOperand = true;
     
     for (size_t i = 0; i < tokens_.size(); ++i) {
         const Token& token = tokens_[i];
@@ -223,21 +242,24 @@ std::vector<Token> ExpressionParser::toPostfix() {
                 expectOperand = false;
                 break;
                 
+            case TokenType::FUNCTION:
+                operatorStack.push(token);
+                expectOperand = true;
+                break;
+                
             case TokenType::OPERATOR: {
                 std::string op = token.value;
                 
-                // 处理一元运算符
                 if (expectOperand) {
                     if (op == "-") op = "u-";
                     else if (op == "+") op = "u+";
                     else if (op == "!") {
-                        // ! 本身就是一元运算符
                     }
                 }
                 
-                // Shunting Yard 核心算法
                 while (!operatorStack.empty() &&
-                       operatorStack.top().type != TokenType::LPAREN) {
+                       operatorStack.top().type != TokenType::LPAREN &&
+                       operatorStack.top().type != TokenType::FUNCTION) {
                     std::string topOp = operatorStack.top().value;
                     int topPrec = getPrecedence(topOp);
                     int curPrec = getPrecedence(op);
@@ -272,7 +294,13 @@ std::vector<Token> ExpressionParser::toPostfix() {
                     throw SyntaxErrorException("括号不匹配：缺少左括号");
                 }
                 
-                operatorStack.pop();  // 弹出左括号
+                operatorStack.pop();
+                
+                if (!operatorStack.empty() && operatorStack.top().type == TokenType::FUNCTION) {
+                    output.push_back(operatorStack.top());
+                    operatorStack.pop();
+                }
+                
                 expectOperand = false;
                 break;
                 
@@ -284,7 +312,6 @@ std::vector<Token> ExpressionParser::toPostfix() {
         }
     }
     
-    // 弹出剩余运算符
     while (!operatorStack.empty()) {
         if (operatorStack.top().type == TokenType::LPAREN) {
             throw SyntaxErrorException("括号不匹配：缺少右括号");
@@ -400,26 +427,58 @@ bool Calculator::isReserved(const std::string& name) const {
     return false;
 }
 
+double performFunction(const std::string& funcName, double arg) {
+    LOG_DEBUG("执行函数: " + funcName + "(" + std::to_string(arg) + ")");
+    
+    if (funcName == "sqrt") {
+        if (arg < 0) {
+            LOG_ERROR("sqrt 参数为负数: " + std::to_string(arg));
+            throw CalculatorException("sqrt 函数参数不能为负数");
+        }
+        return std::sqrt(arg);
+    }
+    if (funcName == "abs") {
+        return std::abs(arg);
+    }
+    if (funcName == "sin") {
+        return std::sin(arg);
+    }
+    if (funcName == "cos") {
+        return std::cos(arg);
+    }
+    if (funcName == "log") {
+        if (arg <= 0) {
+            LOG_ERROR("log 参数非正: " + std::to_string(arg));
+            throw CalculatorException("log 函数参数必须大于 0");
+        }
+        return std::log(arg);
+    }
+    if (funcName == "floor") {
+        return std::floor(arg);
+    }
+    if (funcName == "ceil") {
+        return std::ceil(arg);
+    }
+    
+    LOG_ERROR("未知函数：" + funcName);
+    throw SyntaxErrorException("未知函数：" + funcName);
+}
+
 double Calculator::evaluatePostfix(const std::vector<Token>& postfix) {
-    // 栈元素：既可以是已求值的数值，也可以是尚未求值的变量引用（用于赋值左值）
     struct StackValue {
         double value;
-        std::string varName;  // 非空表示这是一个变量引用（可作为左值）
+        std::string varName;
         bool isLValue;
-        bool resolved;        // 变量值是否已从符号表解析
+        bool resolved;
         
-        // 纯数值
         StackValue(double v) : value(v), isLValue(false), resolved(true) {}
-        // 变量引用（延迟求值）
         StackValue(const std::string& name) : value(0), varName(name), isLValue(true), resolved(false) {}
-        // 赋值结果（带变量名，已求值）
         StackValue(double v, const std::string& name) : value(v), varName(name), isLValue(true), resolved(true) {}
     };
     
-    // 将变量引用解析为数值（用于需要右值的场景）
     auto resolve = [this](StackValue& sv) -> double {
         if (!sv.resolved) {
-            sv.value = symbolTable_.get(sv.varName);  // 未定义变量会抛异常
+            sv.value = symbolTable_.get(sv.varName);
             sv.resolved = true;
         }
         return sv.value;
@@ -432,12 +491,19 @@ double Calculator::evaluatePostfix(const std::vector<Token>& postfix) {
             stack.push(StackValue(token.numValue));
         }
         else if (token.type == TokenType::VARIABLE) {
-            // 变量入栈时保留名称，延迟求值以便赋值运算符使用左值
             stack.push(StackValue(token.value));
+        }
+        else if (token.type == TokenType::FUNCTION) {
+            if (stack.empty()) {
+                throw SyntaxErrorException("函数缺少参数");
+            }
+            StackValue sv = stack.top(); stack.pop();
+            double arg = resolve(sv);
+            double result = performFunction(token.value, arg);
+            stack.push(StackValue(result));
         }
         else if (token.type == TokenType::OPERATOR) {
             if (token.value == "=") {
-                // 赋值运算符：右结合，右侧是值，左侧必须是变量引用
                 if (stack.size() < 2) {
                     throw SyntaxErrorException("赋值运算符缺少操作数");
                 }
@@ -456,10 +522,8 @@ double Calculator::evaluatePostfix(const std::vector<Token>& postfix) {
                 symbolTable_.set(left.varName, val);
                 LOG_INFO("变量 '" + left.varName + "' 赋值为 " + std::to_string(val));
                 
-                // 赋值表达式的值就是右侧的值，保留左值属性以支持连续赋值
                 stack.push(StackValue(val, left.varName));
             }
-            // 一元运算符
             else if (token.value == "u-" || token.value == "u+" || token.value == "!") {
                 if (stack.empty()) {
                     throw SyntaxErrorException("运算符缺少操作数");
@@ -469,7 +533,6 @@ double Calculator::evaluatePostfix(const std::vector<Token>& postfix) {
                 double result = performUnaryOperation(token.value, operand);
                 stack.push(StackValue(result));
             }
-            // 二元运算符
             else {
                 if (stack.size() < 2) {
                     throw SyntaxErrorException("运算符缺少操作数");

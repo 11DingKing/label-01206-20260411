@@ -14,6 +14,7 @@ namespace calc {
 enum class TokenType {
     NUMBER,         // 数字（整数、小数）
     VARIABLE,       // 变量
+    FUNCTION,       // 数学函数
     OPERATOR,       // 运算符（包括赋值 =）
     LPAREN,         // 左括号
     RPAREN,         // 右括号
